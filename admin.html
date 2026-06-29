@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>问卷调查 - 后台管理</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { background: linear-gradient(135deg, #667eea, #764ba2); color: white; padding: 24px 30px; border-radius: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .header h1 { font-size: 22px; }
+        .header .stats { font-size: 14px; opacity: 0.9; }
+        .card { background: white; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+        .card h3 { font-size: 16px; margin-bottom: 12px; color: #555; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+        .stat-box { background: #f8f9fc; border-radius: 10px; padding: 16px; text-align: center; }
+        .stat-box .num { font-size: 28px; font-weight: bold; color: #667eea; }
+        .stat-box .label { font-size: 12px; color: #999; margin-top: 4px; }
+        .btn { display: inline-block; padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; text-decoration: none; }
+        .btn-primary { background: #667eea; color: white; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-sm { padding: 4px 12px; font-size: 12px; }
+        .qrcode-box { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+        .qrcode-box img { border-radius: 8px; }
+        .url-display { font-size: 14px; word-break: break-all; }
+        .url-display input { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; }
+        .chart-bar-wrap { display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+        .chart-bar { height: 20px; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 4px; color: white; font-size: 11px; line-height: 20px; padding-left: 6px; min-width: 30px; }
+        .detail-item { margin: 6px 0; padding: 8px; background: #f8f9fc; border-radius: 6px; }
+        .detail-item .q { font-size: 12px; color: #666; }
+        .detail-item .a { font-size: 13px; font-weight: 500; margin-top: 2px; }
+        .tab-bar { display: flex; gap: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+        .tab { padding: 8px 20px; border-radius: 8px 8px 0 0; cursor: pointer; background: #e8e8e8; font-size: 14px; }
+        .tab.active { background: white; font-weight: bold; }
+        .search-box { margin-bottom: 12px; }
+        .search-box input { padding: 8px 16px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; width: 100%; max-width: 300px; }
+        .loading { text-align: center; padding: 60px; color: #999; }
+        @media (max-width: 768px) { body { padding: 12px; } .header { flex-direction: column; gap: 8px; } }
+    </style>
+</head>
+<body>
+    <div class="container" id="app">
+        <div class="loading" v-if="loading">加载中...</div>
+        <template v-if="!loading">
+            <div class="header">
+                <div>
+                    <h1>问卷后台管理</h1>
+                    <div class="stats">共 {{ responses.length }} 份答卷 | 最后提交: {{ lastSubmitTime || '暂无' }}</div>
+                </div>
+                <div>
+                    <button class="btn btn-primary" @click="refreshData">刷新数据</button>
+                    <button class="btn btn-primary" @click="exportCSV" style="margin-left:8px">导出CSV</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="qrcode-box">
+                    <div>
+                        <h3>问卷二维码</h3>
+                        <img :src="qrcodeDataUrl" alt="QR Code" v-if="qrcodeDataUrl" style="width:150px;height:150px">
+                    </div>
+                    <div style="flex:1">
+                        <h3>问卷链接</h3>
+                        <div class="url-display">
+                            <input type="text" :value="surveyUrl" readonly @click="$event.target.select()">
+                        </div>
+                        <p style="font-size:12px;color:#999;margin-top:4px">手机在同一WiFi下扫码即可填写，也可将链接复制发送给家长</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-bar">
+                <div class="tab" :class="{active: tab==='overview'}" @click="tab='overview'">数据总览</div>
+                <div class="tab" :class="{active: tab==='detail'}" @click="tab='detail'">
+                    答卷详情
+                    <span v-if="responses.length > 0" style="background:#e74c3c;color:white;border-radius:10px;padding:1px 6px;font-size:11px;margin-left:4px">{{ responses.length }}</span>
+                </div>
+            </div>
+
+            <!-- Overview Tab -->
+            <template v-if="tab === 'overview'">
+                <div class="grid" style="margin-bottom:16px">
+                    <div class="stat-box"><div class="num">{{ responses.length }}</div><div class="label">总答卷数</div></div>
+                    <div class="stat-box"><div class="num">{{ uniqueIPs }}</div><div class="label">不同IP数</div></div>
+                    <div class="stat-box"><div class="num">{{ todayCount }}</div><div class="label">今日提交</div></div>
+                </div>
+
+                <div class="card" v-for="(data, qid) in chartData" :key="qid">
+                    <h3>{{ data.text }}</h3>
+                    <div v-if="data.type === 'radio' || data.type === 'likert'">
+                        <div class="chart-bar-wrap" v-for="item in data.distribution" :key="item.label">
+                            <span style="width:100px;font-size:12px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ item.label }}</span>
+                            <div class="chart-bar" :style="{width: (data.maxCount > 0 ? (item.count/data.maxCount*200) : 0) + 'px', background: 'linear-gradient(90deg, #ff6b8a, #ff8fab)'}">
+                                {{ item.count }}
+                            </div>
+                            <span style="font-size:11px;color:#999">{{ item.pct }}%</span>
+                        </div>
+                    </div>
+                    <div v-else style="color:#999;font-size:13px">
+                        <span v-if="data.total > 0">共 {{ data.total }} 条回答（多选/文本题，详见答卷详情）</span>
+                        <span v-else>暂无数据</span>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Detail Tab -->
+            <template v-if="tab === 'detail'">
+                <div class="search-box">
+                    <input type="text" v-model="detailSearch" placeholder="搜索答卷内容...">
+                </div>
+                <div v-for="(resp, idx) in filteredResponses" :key="resp.id" class="card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+                        <div>
+                            <strong>#{{ responses.length - idx }}</strong>
+                            <span style="color:#999;font-size:12px;margin-left:8px">{{ resp.submit_time }}</span>
+                            <span style="color:#999;font-size:12px;margin-left:8px">IP: {{ resp.ip_address }}</span>
+                        </div>
+                        <button class="btn btn-danger btn-sm" @click="deleteResponse(resp.id)">删除</button>
+                    </div>
+                    <div v-for="(val, qid) in resp.parsed" :key="qid">
+                        <div class="detail-item" v-if="val">
+                            <div class="q">{{ getQText(qid) }}</div>
+                            <div class="a">{{ Array.isArray(val) ? val.join('、') : val }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="filteredResponses.length === 0" style="text-align:center;padding:40px;color:#999">
+                    {{ responses.length === 0 ? '暂无答卷数据' : '没有匹配的答卷' }}
+                </div>
+            </template>
+        </template>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script>
+        const app = Vue.createApp({
+            data() {
+                return {
+                    tab: 'overview',
+                    responses: [],
+                    QUESTIONS: [],
+                    qrcodeDataUrl: '',
+                    surveyUrl: '',
+                    detailSearch: '',
+                    loading: true
+                }
+            },
+            computed: {
+                uniqueIPs() {
+                    const ips = new Set(this.responses.map(r => r.ip_address).filter(Boolean));
+                    return ips.size;
+                },
+                todayCount() {
+                    const today = new Date().toISOString().slice(0,10);
+                    return this.responses.filter(r => r.submit_time && r.submit_time.startsWith(today)).length;
+                },
+                lastSubmitTime() {
+                    if (this.responses.length === 0) return '';
+                    return this.responses[0].submit_time || '';
+                },
+                chartData() {
+                    const result = {};
+                    this.QUESTIONS.forEach(q => {
+                        if (q.type === 'textarea') return;
+                        const dist = {};
+                        let total = 0;
+                        this.responses.forEach(r => {
+                            const val = r.parsed[q.id];
+                            if (!val) return;
+                            total++;
+                            if (Array.isArray(val)) {
+                                val.forEach(v => { dist[v] = (dist[v] || 0) + 1; });
+                            } else {
+                                dist[val] = (dist[val] || 0) + 1;
+                            }
+                        });
+                        const distribution = Object.entries(dist).map(([label, count]) => ({
+                            label, count, pct: total > 0 ? (count/total*100).toFixed(1) : 0
+                        })).sort((a,b) => b.count - a.count);
+                        const maxCount = Math.max(...distribution.map(d => d.count), 0);
+                        result[q.id] = {
+                            text: q.text,
+                            type: q.type,
+                            distribution,
+                            maxCount,
+                            total
+                        };
+                    });
+                    return result;
+                },
+                filteredResponses() {
+                    if (!this.detailSearch) return this.responses;
+                    const kw = this.detailSearch.toLowerCase();
+                    return this.responses.filter(r => {
+                        const vals = Object.values(r.parsed).map(v =>
+                            Array.isArray(v) ? v.join(' ') : String(v)
+                        ).join(' ').toLowerCase();
+                        return vals.includes(kw);
+                    });
+                }
+            },
+            methods: {
+                getQText(qid) {
+                    const q = this.QUESTIONS.find(q => q.id === qid);
+                    return q ? q.text : qid;
+                },
+                async refreshData() {
+                    const res = await fetch('/api/responses');
+                    const data = await res.json();
+                    this.responses = data.responses || [];
+                },
+                async deleteResponse(id) {
+                    if (!confirm('确认删除该答卷？')) return;
+                    await fetch('/api/response/' + id, { method: 'DELETE' });
+                    await this.refreshData();
+                },
+                async exportCSV() {
+                    const res = await fetch('/api/export/csv');
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'survey_responses.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                }
+            },
+            async mounted() {
+                try {
+                    const [qRes, rRes, qrRes] = await Promise.all([
+                        fetch('/api/questions'),
+                        fetch('/api/responses'),
+                        fetch('/api/qrcode')
+                    ]);
+                    this.QUESTIONS = await qRes.json();
+                    this.responses = (await rRes.json()).responses || [];
+                    const qrData = await qrRes.json();
+                    this.qrcodeDataUrl = qrData.qrcode;
+                    this.surveyUrl = qrData.url;
+                } catch(e) {
+                    alert('加载失败: ' + e.message);
+                }
+                this.loading = false;
+            }
+        });
+        app.mount('#app');
+    </script>
+</body>
+</html>

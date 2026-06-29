@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>短视频育儿内容调查问卷</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif; background: #f5f7fa; color: #333; padding: 20px; }
+        .container { max-width: 700px; margin: 0 auto; }
+        .header { background: linear-gradient(135deg, #ff6b8a, #ff8fab); color: white; padding: 30px 25px; border-radius: 16px; text-align: center; margin-bottom: 20px; }
+        .header h1 { font-size: 20px; margin-bottom: 8px; }
+        .header p { font-size: 13px; opacity: 0.9; line-height: 1.6; }
+        .part-title { font-size: 16px; font-weight: bold; color: #ff6b8a; padding: 16px 0 8px 0; margin-top: 20px; border-bottom: 2px solid #ff6b8a; }
+        .question { background: white; border-radius: 12px; padding: 18px 20px; margin-top: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+        .question-text { font-size: 15px; line-height: 1.6; margin-bottom: 12px; }
+        .required { color: #e74c3c; }
+        .options { display: flex; flex-direction: column; gap: 8px; }
+        .option-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px solid #e8e8e8; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+        .option-item:hover { border-color: #ff6b8a; background: #fff5f7; }
+        .option-item input { margin-top: 2px; accent-color: #ff6b8a; }
+        .option-item label { cursor: pointer; font-size: 14px; line-height: 1.5; flex: 1; }
+        .option-item.selected { border-color: #ff6b8a; background: #fff5f7; }
+        .likert-grid { display: flex; gap: 4px; margin-top: 8px; }
+        .likert-item { flex: 1; text-align: center; }
+        .likert-item input { display: none; }
+        .likert-label { display: block; padding: 8px 2px; border: 1px solid #e0e0e0; border-radius: 6px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+        .likert-item input:checked + .likert-label { background: #ff6b8a; color: white; border-color: #ff6b8a; }
+        .likert-label:hover { border-color: #ff6b8a; }
+        .likert-column-labels { display: flex; gap: 4px; margin-top: 4px; }
+        .likert-column-label { flex: 1; text-align: center; font-size: 11px; color: #888; }
+        textarea { width: 100%; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit; resize: vertical; min-height: 80px; }
+        textarea:focus { outline: none; border-color: #ff6b8a; }
+        .btn-submit { display: block; width: 100%; padding: 16px; background: linear-gradient(135deg, #ff6b8a, #ff8fab); color: white; border: none; border-radius: 12px; font-size: 17px; font-weight: bold; cursor: pointer; margin: 30px 0; transition: opacity 0.2s; }
+        .btn-submit:hover { opacity: 0.9; }
+        .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+        .success-page { background: white; border-radius: 16px; padding: 60px 30px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+        .success-page .icon { font-size: 60px; margin-bottom: 20px; }
+        .success-page h2 { font-size: 22px; color: #333; margin-bottom: 12px; }
+        .success-page p { font-size: 14px; color: #888; line-height: 1.6; }
+        .progress-bar { background: #e8e8e8; border-radius: 10px; height: 6px; margin: 12px 0; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #ff6b8a, #ff8fab); border-radius: 10px; transition: width 0.3s; }
+        .progress-text { font-size: 12px; color: #999; text-align: right; }
+        .loading { text-align: center; padding: 60px; color: #999; }
+        .error-msg { color: #e74c3c; font-size: 12px; margin-top: 4px; display: none; }
+        @media (max-width: 480px) { body { padding: 12px; } .header { padding: 20px 16px; } .header h1 { font-size: 18px; } }
+    </style>
+</head>
+<body>
+    <div class="container" id="app">
+        <div class="loading" v-if="loading">加载中...</div>
+        <template v-if="!loading && !submitted">
+            <div class="header">
+                <h1>短视频育儿内容对家长教育观念的影响及幼儿园引导策略调查问卷</h1>
+                <p>尊敬的家长，您好！本问卷旨在了解短视频育儿内容对家长教育观念的影响，以及您对幼儿园育儿引导工作的需求与期望。问卷采用匿名方式，所有信息仅用于学术研究，请根据真实情况放心作答。感谢您的支持！</p>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" :style="'width:'+progress+'%'"></div></div>
+            <div class="progress-text">{{ answeredCount }}/{{ totalRequired }} 题已答 ({{ Math.round(progress) }}%)</div>
+
+            <template v-for="(partQuestions, partName) in groupedQuestions">
+                <div class="part-title" :key="'t-'+partName">{{ partName }}</div>
+                <div class="question" v-for="q in partQuestions" :key="q.id">
+                    <div class="question-text">
+                        <span v-if="q.required" class="required">*</span>
+                        {{ q.text }}
+                    </div>
+
+                    <!-- radio -->
+                    <div class="options" v-if="q.type === 'radio'">
+                        <div class="option-item" v-for="opt in q.options" :key="opt"
+                            :class="{selected: answers[q.id] === opt}"
+                            @click="answers[q.id] = opt; forceUpdate();">
+                            <input type="radio" :name="q.id" :value="opt" v-model="answers[q.id]">
+                            <label>{{ opt }}</label>
+                        </div>
+                    </div>
+
+                    <!-- checkbox -->
+                    <div class="options" v-if="q.type === 'checkbox'">
+                        <div class="option-item" v-for="opt in q.options" :key="opt"
+                            :class="{selected: checkboxSelected(q.id, opt)}"
+                            @click="toggleCheckbox(q.id, opt)">
+                            <input type="checkbox" :value="opt" :checked="checkboxSelected(q.id, opt)">
+                            <label>{{ opt }}</label>
+                        </div>
+                    </div>
+
+                    <!-- likert -->
+                    <div v-if="q.type === 'likert'">
+                        <div class="likert-grid">
+                            <div class="likert-item" v-for="(label, idx) in q.likert_labels" :key="idx">
+                                <input type="radio" :name="q.id" :value="label" v-model="answers[q.id]" :id="q.id+'_'+idx">
+                                <label class="likert-label" :for="q.id+'_'+idx">{{ label }}</label>
+                            </div>
+                        </div>
+                        <div class="likert-column-labels">
+                            <span class="likert-column-label" v-for="(label) in q.likert_labels" :key="'cl_'+label">{{ label.charAt(0) }}</span>
+                        </div>
+                    </div>
+
+                    <!-- textarea -->
+                    <div v-if="q.type === 'textarea'">
+                        <textarea v-model="answers[q.id]" placeholder="请在此填写您的宝贵建议..."></textarea>
+                    </div>
+                </div>
+            </template>
+
+            <button class="btn-submit" @click="submitSurvey" :disabled="submitting">
+                {{ submitting ? '提交中...' : '提交问卷' }}
+            </button>
+        </template>
+
+        <template v-if="!loading && submitted">
+            <div class="success-page">
+                <div class="icon">&#127881;</div>
+                <h2>提交成功！</h2>
+                <p>感谢您的真诚作答！<br>您的回答将对本研究提供宝贵的参考价值。<br>祝您和孩子健康快乐！</p>
+            </div>
+        </template>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script>
+        const app = Vue.createApp({
+            data() {
+                return {
+                    QUESTIONS: [],
+                    answers: {},
+                    submitted: false,
+                    submitting: false,
+                    loading: true
+                }
+            },
+            computed: {
+                groupedQuestions() {
+                    const groups = {};
+                    this.QUESTIONS.forEach(q => {
+                        if (!groups[q.part]) groups[q.part] = [];
+                        groups[q.part].push(q);
+                    });
+                    return groups;
+                },
+                totalRequired() {
+                    return this.QUESTIONS.filter(q => q.required).length;
+                },
+                answeredCount() {
+                    let count = 0;
+                    this.QUESTIONS.forEach(q => {
+                        if (!q.required) return;
+                        const val = this.answers[q.id];
+                        if (q.type === 'checkbox') {
+                            if (val && val.length > 0) count++;
+                        } else if (val && val.toString().trim() !== '') {
+                            count++;
+                        }
+                    });
+                    return count;
+                },
+                progress() {
+                    return this.totalRequired > 0 ? (this.answeredCount / this.totalRequired) * 100 : 0;
+                }
+            },
+            methods: {
+                forceUpdate() {
+                    this.answers = {...this.answers};
+                },
+                checkboxSelected(qId, opt) {
+                    return this.answers[qId] && this.answers[qId].includes(opt);
+                },
+                toggleCheckbox(qId, opt) {
+                    if (!this.answers[qId]) this.answers[qId] = [];
+                    const idx = this.answers[qId].indexOf(opt);
+                    if (idx > -1) {
+                        this.answers[qId].splice(idx, 1);
+                    } else {
+                        this.answers[qId].push(opt);
+                    }
+                    this.answers = {...this.answers};
+                },
+                async submitSurvey() {
+                    let missing = [];
+                    this.QUESTIONS.forEach(q => {
+                        if (!q.required) return;
+                        const val = this.answers[q.id];
+                        if (q.type === 'checkbox') {
+                            if (!val || val.length === 0) missing.push(q.text);
+                        } else if (!val || val.toString().trim() === '') {
+                            missing.push(q.text);
+                        }
+                    });
+                    if (missing.length > 0) {
+                        alert('请回答以下必答题：\n' + missing.slice(0, 3).join('\n') + (missing.length > 3 ? '\n...还有' + (missing.length-3) + '题' : ''));
+                        return;
+                    }
+                    this.submitting = true;
+                    try {
+                        const res = await fetch('/api/submit', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({answers: this.answers})
+                        });
+                        const data = await res.json();
+                        if (data.success) {
+                            this.submitted = true;
+                            window.scrollTo(0, 0);
+                        } else {
+                            alert('提交失败: ' + (data.error || ''));
+                        }
+                    } catch(e) {
+                        alert('提交失败，请检查网络后重试');
+                    }
+                    this.submitting = false;
+                }
+            },
+            async mounted() {
+                try {
+                    const res = await fetch('/api/questions');
+                    this.QUESTIONS = await res.json();
+                } catch(e) {
+                    alert('加载问卷失败，请刷新重试');
+                }
+                this.loading = false;
+            }
+        });
+        app.mount('#app');
+    </script>
+</body>
+</html>
